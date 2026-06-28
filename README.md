@@ -1,9 +1,5 @@
 # Formal Verification of a Bilateral Psoas Muscle Radiomics Pipeline
 
-> **Course:** Formal Models (FM) -- University Project  
-> **Authors:** Merim Jusufbegovic (ID 20101) - Almir Mustafic (ID 20114)  
-> **Date:** June 2026
-
 ---
 
 [![NuSMV](https://img.shields.io/badge/NuSMV-2.6.0-blue)](https://nusmv.fbk.eu)
@@ -285,12 +281,11 @@ python scripts/write_proposal.py
 
 ---
 
-## Authors
+## Author
 
-| Name | Student ID |
-|------|-----------|
-| Merim Jusufbegovic | 20101 |
-| Almir Mustafic | 20114 |
+| Name |
+|------|
+| Merim Jusufbegovic |
 
 ---
 
