@@ -1,0 +1,189 @@
+-- ==========================================================================
+-- NuSMV Model: Psoas Radiomics Pipeline
+-- Course: Formal Models (FM)
+-- Authors: Merim Jusufbegovic (20101), Almir Mustafic (20114)
+--
+-- Fixes applied after initial model-checker run:
+--   1. Added persistent boolean flags (qc_passed, feat_joined) so that
+--      "QC was passed" and "features were merged" are remembered across
+--      states. Without these, free environment variables can flip after
+--      the transition that used them, causing false counterexamples.
+--   2. Removed FAIRNESS for feat_left_ready / feat_right_ready / outliers_done
+--      because those flags are never set in the QC_FAIL sink, making
+--      QC_FAIL unreachable on fair paths -- a model artefact, not a bug.
+--      Fairness is kept only for the three environment inputs.
+-- ==========================================================================
+
+MODULE main
+
+VAR
+  state : { IDLE, INGEST, QC, EXTRACT, FEAT_SYNC,
+            OUTLIER, REGRESS, DONE,
+            INGEST_FAIL, QC_FAIL };
+
+  -- Non-deterministic environment inputs (free boolean choices each step)
+  ingest_ok   : boolean;
+  qc_left_ok  : boolean;
+  qc_right_ok : boolean;
+
+  -- Moore-style data-readiness flags (monotonic: once TRUE, stay TRUE)
+  feat_left_ready  : boolean;
+  feat_right_ready : boolean;
+  outliers_done    : boolean;
+
+  -- Persistent history flags: remember that QC passed / features were joined.
+  -- These are set once and never reset, avoiding false property violations
+  -- caused by the environment flipping qc_left_ok/qc_right_ok after QC.
+  qc_passed   : boolean;
+  feat_joined : boolean;
+
+ASSIGN
+  init(state)            := IDLE;
+  init(feat_left_ready)  := FALSE;
+  init(feat_right_ready) := FALSE;
+  init(outliers_done)    := FALSE;
+  init(qc_passed)        := FALSE;
+  init(feat_joined)      := FALSE;
+
+-- Transition relation
+ASSIGN
+  next(state) :=
+    case
+      state = IDLE        : INGEST;
+      state = INGEST       & ingest_ok              : QC;
+      state = INGEST       & !ingest_ok             : INGEST_FAIL;
+      state = QC           & qc_left_ok & qc_right_ok  : EXTRACT;
+      state = QC           & (!qc_left_ok | !qc_right_ok) : QC_FAIL;
+      state = EXTRACT      & feat_left_ready & feat_right_ready : FEAT_SYNC;
+      state = EXTRACT      : EXTRACT;
+      state = FEAT_SYNC    : OUTLIER;
+      state = OUTLIER      & outliers_done : REGRESS;
+      state = OUTLIER      : OUTLIER;
+      state = REGRESS      : DONE;
+      TRUE                 : state;
+    esac;
+
+  -- qc_passed is set when QC transitions to EXTRACT and never reset
+  next(qc_passed) :=
+    case
+      state = QC & qc_left_ok & qc_right_ok : TRUE;
+      TRUE : qc_passed;
+    esac;
+
+  -- feat_left_ready becomes TRUE non-deterministically while in EXTRACT
+  next(feat_left_ready) :=
+    case
+      state = EXTRACT : {TRUE, feat_left_ready};
+      TRUE            : feat_left_ready;
+    esac;
+
+  next(feat_right_ready) :=
+    case
+      state = EXTRACT : {TRUE, feat_right_ready};
+      TRUE            : feat_right_ready;
+    esac;
+
+  -- feat_joined is set at FEAT_SYNC and never reset
+  next(feat_joined) :=
+    case
+      state = FEAT_SYNC : TRUE;
+      TRUE              : feat_joined;
+    esac;
+
+  -- outliers_done is monotonic: once TRUE it stays TRUE.
+  -- Without this, the environment can reset it to FALSE in the same
+  -- OUTLIER step that transitions to REGRESS, causing S5 to fail.
+  next(outliers_done) :=
+    case
+      outliers_done   : TRUE;
+      state = OUTLIER : {TRUE, FALSE};
+      TRUE            : FALSE;
+    esac;
+
+
+-- FAIRNESS: environment inputs must be TRUE infinitely often.
+-- This prevents liveness violations caused by a scheduler that keeps
+-- ingest_ok / qc_*_ok permanently FALSE.
+-- We do NOT add fairness for feat_left/right_ready or outliers_done because
+-- those are never set in the QC_FAIL / INGEST_FAIL absorbing sinks, which
+-- would make those sinks unreachable on fair paths (a model artefact).
+FAIRNESS ingest_ok
+FAIRNESS qc_left_ok
+FAIRNESS qc_right_ok
+-- Conditional fairness for internal progress flags.
+-- "Infinitely often, either we are not in EXTRACT or feat_left_ready is TRUE"
+-- prevents the scheduler from looping in EXTRACT forever without progressing.
+-- The condition (state != EXTRACT) ensures this does not require feat_left_ready
+-- to be TRUE in QC_FAIL / INGEST_FAIL absorbing sinks, avoiding the artefact
+-- that made those sinks unreachable on fair paths.
+FAIRNESS (state != EXTRACT | feat_left_ready)
+FAIRNESS (state != EXTRACT | feat_right_ready)
+FAIRNESS (state != OUTLIER | outliers_done)
+
+
+-- ==========================================================================
+-- SAFETY PROPERTIES (must all be TRUE)
+-- ==========================================================================
+
+-- S1: Regression never starts without bilateral features ready.
+LTLSPEC NAME s1_regression_requires_features :=
+  G (state = REGRESS -> (feat_left_ready & feat_right_ready))
+
+-- S2: DONE and QC_FAIL are mutually exclusive states.
+LTLSPEC NAME s2_done_excludes_qc_fail :=
+  G !(state = DONE & state = QC_FAIL)
+
+-- S3: Feature extraction only occurs after QC passed (using persistent flag).
+LTLSPEC NAME s3_extract_requires_qc_pass :=
+  G (state = EXTRACT -> qc_passed)
+
+-- S4: Outlier detection only occurs after both features are ready.
+LTLSPEC NAME s4_outlier_requires_features :=
+  G (state = OUTLIER -> (feat_left_ready & feat_right_ready))
+
+-- S5: No output without prior outlier scoring.
+LTLSPEC NAME s5_done_requires_outliers :=
+  G (state = DONE -> outliers_done)
+
+
+-- ==========================================================================
+-- LIVENESS PROPERTIES (must all be TRUE under fairness)
+-- ==========================================================================
+
+-- L1: Every run eventually reaches a terminal state (no deadlock/infinite loop).
+LTLSPEC NAME l1_pipeline_terminates :=
+  G (state = IDLE -> F (state = DONE | state = QC_FAIL | state = INGEST_FAIL))
+
+-- L2: Once features are synchronised, regression is eventually reached.
+LTLSPEC NAME l2_features_lead_to_regression :=
+  G (state = FEAT_SYNC -> F state = REGRESS)
+
+-- L3: Ingest always exits to either QC or INGEST_FAIL.
+LTLSPEC NAME l3_ingest_exits :=
+  G (state = INGEST -> F (state = QC | state = INGEST_FAIL))
+
+-- L4: QC pass eventually produces both feature vectors.
+LTLSPEC NAME l4_qc_pass_leads_to_features :=
+  G (state = QC & qc_left_ok & qc_right_ok ->
+     F (feat_left_ready & feat_right_ready))
+
+
+-- ==========================================================================
+-- CTL PROPERTIES
+-- ==========================================================================
+
+-- C1: DONE is reachable (pipeline can succeed).
+CTLSPEC NAME c1_done_reachable :=
+  EF (state = DONE)
+
+-- C2: QC_FAIL is reachable (fault path is modelled).
+CTLSPEC NAME c2_qc_fail_reachable :=
+  EF (state = QC_FAIL)
+
+-- C3: Ingest failure is not the only possible outcome.
+CTLSPEC NAME c3_ingest_success_possible :=
+  ! AF (state = INGEST_FAIL)
+
+-- C4: Regression always implies features ready (CTL version of S1).
+CTLSPEC NAME c4_regress_safe :=
+  AG (state = REGRESS -> (feat_left_ready & feat_right_ready))

@@ -1,0 +1,18 @@
+% mCRL2 Model: Psoas Pipeline - Variant B (Concurrent QC)
+% Lecture 2 - CCS / LTS
+% QC runs on both sides; either side may complete first (non-deterministic order).
+
+act
+  ingest, qc_left, qc_right,
+  extract_left, extract_right,
+  merge, outlier, regress, done, fail;
+
+proc
+  Pipeline =
+    ingest . (
+      (qc_left . qc_right + qc_right . qc_left) .
+      extract_left . extract_right . merge . outlier . regress . done
+    + fail
+    );
+
+init Pipeline;

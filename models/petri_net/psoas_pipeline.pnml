@@ -1,0 +1,249 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  PNML (Petri Net Markup Language) — ISO/IEC 15909-2
+  Model: Psoas Radiomics Pipeline — Bilateral Fork/Join
+  Course: Formal Models (FM)
+  Authors: Merim Jusufbegovic (20101), Almir Mustafic (20114)
+
+  Structure:
+    The net models the fork/join of bilateral (left + right) psoas processing.
+    A single token in p_idle starts the pipeline. After QC, the token splits
+    into two: one for left-side feature extraction and one for right-side.
+    Both must complete (join transition t_feat_sync) before regression fires.
+
+  Places (p_*):
+    p_idle          — initial marking; one token = pipeline ready to start
+    p_ct_loaded     — CT/NIfTI data successfully loaded
+    p_qc_running    — joint QC phase active
+    p_qc_left_ok    — left psoas QC token (HU range, slice count valid)
+    p_qc_right_ok   — right psoas QC token
+    p_extract_left  — left feature extraction in progress
+    p_extract_right — right feature extraction in progress
+    p_feat_left     — left radiomics feature vector ready
+    p_feat_right    — right radiomics feature vector ready
+    p_feat_merged   — bilateral features joined and merged
+    p_outliers_done — outlier detection complete
+    p_done          — pipeline successfully completed
+
+    p_ingest_fail   — failure sink: data ingest error
+    p_qc_fail       — failure sink: QC rejection (either side)
+
+  Transitions (t_*):
+    t_ingest        — load DICOM/NIfTI; fires from p_idle
+    t_ingest_fail   — ingest error branch
+    t_qc            — run bilateral QC; splits into left/right QC tokens
+    t_qc_fail_left  — left QC failure
+    t_qc_fail_right — right QC failure
+    t_extract_left  — extract left psoas radiomics features
+    t_extract_right — extract right psoas radiomics features
+    t_feat_sync     — JOIN: fires only when BOTH feat tokens present
+    t_outlier       — outlier detection and scoring
+    t_regress       — regression analysis
+    t_done          — mark completion
+-->
+<pnml xmlns="http://www.pnml.org/version-2009/grammar/pnml">
+  <net id="psoas_pipeline" type="http://www.pnml.org/version-2009/grammar/ptnet">
+    <name><text>Psoas Radiomics Pipeline — Bilateral Fork/Join</text></name>
+    <page id="main">
+
+      <!-- ================================================================
+           PLACES
+           ================================================================ -->
+
+      <place id="p_idle">
+        <name><text>idle</text></name>
+        <initialMarking><text>1</text></initialMarking>
+        <graphics><position x="100" y="300"/></graphics>
+      </place>
+
+      <place id="p_ct_loaded">
+        <name><text>ct_loaded</text></name>
+        <initialMarking><text>0</text></initialMarking>
+        <graphics><position x="250" y="300"/></graphics>
+      </place>
+
+      <place id="p_qc_running">
+        <name><text>qc_running</text></name>
+        <initialMarking><text>0</text></initialMarking>
+        <graphics><position x="400" y="300"/></graphics>
+      </place>
+
+      <!-- QC outputs — one token per side if QC passes -->
+      <place id="p_qc_left_ok">
+        <name><text>qc_left_ok</text></name>
+        <initialMarking><text>0</text></initialMarking>
+        <graphics><position x="550" y="200"/></graphics>
+      </place>
+
+      <place id="p_qc_right_ok">
+        <name><text>qc_right_ok</text></name>
+        <initialMarking><text>0</text></initialMarking>
+        <graphics><position x="550" y="400"/></graphics>
+      </place>
+
+      <!-- Feature extraction — bilateral fork -->
+      <place id="p_extract_left">
+        <name><text>extract_left</text></name>
+        <initialMarking><text>0</text></initialMarking>
+        <graphics><position x="700" y="200"/></graphics>
+      </place>
+
+      <place id="p_extract_right">
+        <name><text>extract_right</text></name>
+        <initialMarking><text>0</text></initialMarking>
+        <graphics><position x="700" y="400"/></graphics>
+      </place>
+
+      <!-- Feature readiness tokens — join waits for both -->
+      <place id="p_feat_left">
+        <name><text>feat_left_ready</text></name>
+        <initialMarking><text>0</text></initialMarking>
+        <graphics><position x="850" y="200"/></graphics>
+      </place>
+
+      <place id="p_feat_right">
+        <name><text>feat_right_ready</text></name>
+        <initialMarking><text>0</text></initialMarking>
+        <graphics><position x="850" y="400"/></graphics>
+      </place>
+
+      <!-- Join output -->
+      <place id="p_feat_merged">
+        <name><text>feat_merged</text></name>
+        <initialMarking><text>0</text></initialMarking>
+        <graphics><position x="1000" y="300"/></graphics>
+      </place>
+
+      <place id="p_outliers_done">
+        <name><text>outliers_done</text></name>
+        <initialMarking><text>0</text></initialMarking>
+        <graphics><position x="1150" y="300"/></graphics>
+      </place>
+
+      <place id="p_done">
+        <name><text>done</text></name>
+        <initialMarking><text>0</text></initialMarking>
+        <graphics><position x="1300" y="300"/></graphics>
+      </place>
+
+      <!-- Failure sinks -->
+      <place id="p_ingest_fail">
+        <name><text>ingest_fail</text></name>
+        <initialMarking><text>0</text></initialMarking>
+        <graphics><position x="250" y="500"/></graphics>
+      </place>
+
+      <place id="p_qc_fail">
+        <name><text>qc_fail</text></name>
+        <initialMarking><text>0</text></initialMarking>
+        <graphics><position x="550" y="550"/></graphics>
+      </place>
+
+
+      <!-- ================================================================
+           TRANSITIONS
+           ================================================================ -->
+
+      <transition id="t_ingest">
+        <name><text>ingest</text></name>
+        <graphics><position x="175" y="300"/></graphics>
+      </transition>
+
+      <transition id="t_ingest_fail">
+        <name><text>ingest_fail</text></name>
+        <graphics><position x="175" y="500"/></graphics>
+      </transition>
+
+      <transition id="t_qc">
+        <name><text>qc_bilateral</text></name>
+        <!-- FORK: consumes one ct_loaded token, produces qc_left_ok + qc_right_ok -->
+        <graphics><position x="475" y="300"/></graphics>
+      </transition>
+
+      <transition id="t_qc_fail_left">
+        <name><text>qc_fail_left</text></name>
+        <graphics><position x="475" y="450"/></graphics>
+      </transition>
+
+      <transition id="t_qc_fail_right">
+        <name><text>qc_fail_right</text></name>
+        <graphics><position x="475" y="550"/></graphics>
+      </transition>
+
+      <transition id="t_extract_left">
+        <name><text>extract_left</text></name>
+        <graphics><position x="625" y="200"/></graphics>
+      </transition>
+
+      <transition id="t_extract_right">
+        <name><text>extract_right</text></name>
+        <graphics><position x="625" y="400"/></graphics>
+      </transition>
+
+      <transition id="t_feat_sync">
+        <!-- JOIN: requires BOTH p_feat_left and p_feat_right tokens -->
+        <name><text>feat_sync_join</text></name>
+        <graphics><position x="925" y="300"/></graphics>
+      </transition>
+
+      <transition id="t_outlier">
+        <name><text>outlier_detect</text></name>
+        <graphics><position x="1075" y="300"/></graphics>
+      </transition>
+
+      <transition id="t_regress">
+        <name><text>regression</text></name>
+        <graphics><position x="1225" y="300"/></graphics>
+      </transition>
+
+
+      <!-- ================================================================
+           ARCS
+           ================================================================ -->
+
+      <!-- Ingest path -->
+      <arc id="a1" source="p_idle" target="t_ingest"/>
+      <arc id="a2" source="t_ingest" target="p_ct_loaded"/>
+
+      <!-- Ingest failure path -->
+      <arc id="a3" source="p_idle" target="t_ingest_fail"/>
+      <arc id="a4" source="t_ingest_fail" target="p_ingest_fail"/>
+
+      <!-- QC -->
+      <arc id="a5" source="p_ct_loaded" target="t_qc"/>
+      <!-- FORK: t_qc produces tokens on both QC-ok places -->
+      <arc id="a6" source="t_qc" target="p_qc_left_ok"/>
+      <arc id="a7" source="t_qc" target="p_qc_right_ok"/>
+
+      <!-- QC failure paths (one per side; either can send pipeline to qc_fail) -->
+      <arc id="a8"  source="p_qc_running" target="t_qc_fail_left"/>
+      <arc id="a9"  source="t_qc_fail_left" target="p_qc_fail"/>
+      <arc id="a10" source="p_qc_running" target="t_qc_fail_right"/>
+      <arc id="a11" source="t_qc_fail_right" target="p_qc_fail"/>
+
+      <!-- Feature extraction (bilateral, concurrent) -->
+      <arc id="a12" source="p_qc_left_ok"  target="t_extract_left"/>
+      <arc id="a13" source="t_extract_left" target="p_extract_left"/>
+      <arc id="a14" source="p_extract_left" target="t_extract_left"/>
+      <!-- Self-loop replaced by: p_qc_left_ok -> t_extract_left -> p_feat_left -->
+      <arc id="a15" source="t_extract_left"  target="p_feat_left"/>
+
+      <arc id="a16" source="p_qc_right_ok"  target="t_extract_right"/>
+      <arc id="a17" source="t_extract_right" target="p_feat_right"/>
+
+      <!-- JOIN: t_feat_sync consumes BOTH tokens -->
+      <arc id="a18" source="p_feat_left"  target="t_feat_sync"/>
+      <arc id="a19" source="p_feat_right" target="t_feat_sync"/>
+      <arc id="a20" source="t_feat_sync"  target="p_feat_merged"/>
+
+      <!-- Outlier detection -->
+      <arc id="a21" source="p_feat_merged"   target="t_outlier"/>
+      <arc id="a22" source="t_outlier"       target="p_outliers_done"/>
+
+      <!-- Regression -->
+      <arc id="a23" source="p_outliers_done" target="t_regress"/>
+      <arc id="a24" source="t_regress"       target="p_done"/>
+
+    </page>
+  </net>
+</pnml>

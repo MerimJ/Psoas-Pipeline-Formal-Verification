@@ -1,0 +1,7 @@
+﻿=== Weak Bisimulation: Sequential vs Concurrent QC ===
+LTSs are not equal (weak bisimilarity)
+false
+
+=== Strong Bisimulation: Sequential vs Concurrent QC ===
+LTSs are not equal (strong bisimilarity using the O(m log n) algorithm [Jansen/Groote/Keiren/Wijs 2019])
+false

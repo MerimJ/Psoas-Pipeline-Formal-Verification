@@ -1,0 +1,125 @@
+﻿=== TINA Full Analysis (reachability, boundedness, liveness) ===
+Tina version 4.0.0 -- 04/12/26 -- LAAS/CNRS
+
+mode -R
+
+INPUT NET ------------------------------------------------------- 
+
+parsed net psoas_pipeline
+
+11 places, 10 transitions, 22 arcs
+
+net psoas_pipeline
+tr t_extract_l p_qc_left_ok  -> p_feat_left 
+tr t_extract_r p_qc_right_ok  -> p_feat_right 
+tr t_feat_sync p_feat_left p_feat_right  -> p_feat_merged 
+tr t_ingest p_idle  -> p_ct_loaded 
+tr t_ingest_fail p_idle  -> p_ingest_fail 
+tr t_outlier p_feat_merged  -> p_outliers_done 
+tr t_qc p_ct_loaded  -> p_qc_left_ok p_qc_right_ok 
+tr t_qc_fail_l p_qc_left_ok  -> p_qc_fail 
+tr t_qc_fail_r p_qc_right_ok  -> p_qc_fail 
+tr t_regress p_outliers_done  -> p_done 
+pl p_idle (1)
+
+0.000s
+
+REACHABILITY ANALYSIS ------------------------------------------- 
+
+bounded
+
+15 marking(s), 18 transition(s)
+
+MARKINGS:
+
+0 : p_idle
+1 : p_ct_loaded
+2 : p_ingest_fail
+3 : p_qc_left_ok p_qc_right_ok
+4 : p_feat_left p_qc_right_ok
+5 : p_feat_right p_qc_left_ok
+6 : p_qc_fail p_qc_right_ok
+7 : p_qc_fail p_qc_left_ok
+8 : p_feat_left p_feat_right
+9 : p_feat_left p_qc_fail
+10 : p_feat_right p_qc_fail
+11 : p_qc_fail*2
+12 : p_feat_merged
+13 : p_outliers_done
+14 : p_done
+
+REACHABILITY GRAPH:
+
+0 -> t_ingest/1, t_ingest_fail/2
+1 -> t_qc/3
+2 -> 
+3 -> t_extract_l/4, t_extract_r/5, t_qc_fail_l/6, t_qc_fail_r/7
+4 -> t_extract_r/8, t_qc_fail_r/9
+5 -> t_extract_l/8, t_qc_fail_l/10
+6 -> t_extract_r/10, t_qc_fail_r/11
+7 -> t_extract_l/9, t_qc_fail_l/11
+8 -> t_feat_sync/12
+9 -> 
+10 -> 
+11 -> 
+12 -> t_outlier/13
+13 -> t_regress/14
+14 -> 
+
+0.000s
+
+LIVENESS ANALYSIS ----------------------------------------------- 
+
+not live
+not reversible
+
+5 dead marking(s), 5 live marking(s)
+0 dead transition(s), 0 live transition(s)
+
+dead marking(s): 14 11 10 9 2
+
+STRONG CONNECTED COMPONENTS:
+
+0 : 14
+1 : 13
+2 : 12
+3 : 8
+4 : 9
+5 : 4
+6 : 10
+7 : 5
+8 : 11
+9 : 6
+10 : 7
+11 : 3
+12 : 1
+13 : 2
+14 : 0
+
+SCC GRAPH:
+
+0 ->
+1 -> t_regress/0
+2 -> t_outlier/1
+3 -> t_feat_sync/2
+4 ->
+5 -> t_extract_r/3, t_qc_fail_r/4
+6 ->
+7 -> t_extract_l/3, t_qc_fail_l/6
+8 ->
+9 -> t_extract_r/6, t_qc_fail_r/8
+10 -> t_extract_l/4, t_qc_fail_l/8
+11 -> t_extract_l/5, t_extract_r/7, t_qc_fail_l/9, t_qc_fail_r/10
+12 -> t_qc/11
+13 ->
+14 -> t_ingest/12, t_ingest_fail/13
+
+0.000s
+
+ANALYSIS COMPLETED ---------------------------------------------- 
+
+# net psoas_pipeline, 11 places, 10 transitions, 22 arcs               #
+# bounded, not live, not reversible                                    #
+# abstraction        count      props      psets       dead       live #
+#      states           15         11          ?          5          5 # 
+# transitions           18         10          ?          0          0 #

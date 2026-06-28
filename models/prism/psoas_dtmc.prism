@@ -1,0 +1,58 @@
+// ==========================================================================
+// PRISM Model: Psoas Radiomics Pipeline (DTMC)
+// Course: Formal Models (FM) - Lecture 9 (MDP)
+// Authors: Merim Jusufbegovic (20101), Almir Mustafic (20114)
+//
+// States:
+//   0=IDLE, 1=INGEST, 2=QC, 3=EXTRACT, 4=FEAT_SYNC,
+//   5=OUTLIER, 6=REGRESS, 7=DONE, 8=INGEST_FAIL, 9=QC_FAIL
+//
+// Replace placeholder probabilities below with values measured from
+// your NIfTI dataset (run QC checks: HU range, slice count, mask non-empty).
+// ==========================================================================
+
+dtmc
+
+// ---- Empirical probabilities (replace with measured values) --------------
+const double P_INGEST   = 0.97;  // fraction of scans that load successfully
+const double P_QC_L     = 0.82;  // fraction of left-side masks passing QC
+const double P_QC_R     = 0.79;  // fraction of right-side masks passing QC
+
+module psoas_pipeline
+
+  s : [0..9] init 0;
+
+  // IDLE -> INGEST (deterministic start)
+  [] s=0 -> 1.0 : (s'=1);
+
+  // INGEST: success or failure
+  [] s=1 -> P_INGEST       : (s'=2)
+          + (1-P_INGEST)   : (s'=8);
+
+  // QC: both sides must pass (independent)
+  [] s=2 -> (P_QC_L*P_QC_R)          : (s'=3)
+          + (1-(P_QC_L*P_QC_R))      : (s'=9);
+
+  // EXTRACT -> FEAT_SYNC (deterministic once QC passes)
+  [] s=3 -> 1.0 : (s'=4);
+
+  // FEAT_SYNC -> OUTLIER
+  [] s=4 -> 1.0 : (s'=5);
+
+  // OUTLIER -> REGRESS
+  [] s=5 -> 1.0 : (s'=6);
+
+  // REGRESS -> DONE
+  [] s=6 -> 1.0 : (s'=7);
+
+  // Absorbing terminal states
+  [] s=7 -> 1.0 : (s'=7);
+  [] s=8 -> 1.0 : (s'=8);
+  [] s=9 -> 1.0 : (s'=9);
+
+endmodule
+
+// ---- Reward structure: count steps to termination -----------------------
+rewards "steps"
+  s<7 : 1;
+endrewards

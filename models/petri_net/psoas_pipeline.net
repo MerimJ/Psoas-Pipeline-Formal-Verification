@@ -1,0 +1,24 @@
+net psoas_pipeline
+
+pl p_idle (1)
+pl p_ct_loaded (0)
+pl p_qc_left_ok (0)
+pl p_qc_right_ok (0)
+pl p_feat_left (0)
+pl p_feat_right (0)
+pl p_feat_merged (0)
+pl p_outliers_done (0)
+pl p_done (0)
+pl p_ingest_fail (0)
+pl p_qc_fail (0)
+
+tr t_ingest      p_idle        -> p_ct_loaded
+tr t_ingest_fail p_idle        -> p_ingest_fail
+tr t_qc          p_ct_loaded   -> p_qc_left_ok p_qc_right_ok
+tr t_qc_fail_l   p_qc_left_ok  -> p_qc_fail
+tr t_qc_fail_r   p_qc_right_ok -> p_qc_fail
+tr t_extract_l   p_qc_left_ok  -> p_feat_left
+tr t_extract_r   p_qc_right_ok -> p_feat_right
+tr t_feat_sync   p_feat_left p_feat_right -> p_feat_merged
+tr t_outlier     p_feat_merged  -> p_outliers_done
+tr t_regress     p_outliers_done -> p_done

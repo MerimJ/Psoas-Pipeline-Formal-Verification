@@ -1,0 +1,17 @@
+% mCRL2 Model: Psoas Pipeline - Variant A (Sequential QC)
+% Lecture 2 - CCS / LTS
+% QC is performed left-first, then right (strict order).
+
+act
+  ingest, qc_left, qc_right,
+  extract_left, extract_right,
+  merge, outlier, regress, done, fail;
+
+proc
+  Pipeline =
+    ingest . (
+      qc_left . qc_right . extract_left . extract_right . merge . outlier . regress . done
+    + fail
+    );
+
+init Pipeline;
