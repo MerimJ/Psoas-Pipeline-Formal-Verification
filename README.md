@@ -60,7 +60,7 @@ The system models a **radiomics processing pipeline** operating on 56 bilateral 
 ```
 IDLE -> INGEST -> QC (left + right) -> EXTRACT -> FEAT SYNC -> OUTLIER -> REGRESS -> DONE
                 |                                                                      ^
-           INGEST FAIL              QC FAIL --------------------------------------------+
+           INGEST FAIL              QC FAIL -------------------------------------------+
 ```
 
 | Stage | Description |
